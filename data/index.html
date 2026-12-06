@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<title>SEMMCA — Monitor Multiparamétrico</title>
+<link rel="stylesheet" href="/css/style.css?v=6">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-dot" id="linkDot"></span>
+    <span class="brand-name">SEMMCA · <strong>MONITORBIO</strong></span>
+    <span class="conn-label" id="connLabel">Conectando…</span>
+  </div>
+
+  <div class="topbar-actions">
+    <span class="net-mode" id="netMode">--</span>
+    <button class="icon-btn btn-accent-outline" id="btnReport" type="button">Reporte PDF</button>
+    <button class="icon-btn" id="btnSettings" type="button">Ajustes</button>
+  </div>
+</header>
+
+<section class="patient-workspace">
+  <div class="patient-card-banner" id="patientBanner">
+    <div class="patient-identity">
+      <div class="patient-avatar" id="patientAvatar">--</div>
+      <div class="patient-details">
+        <div class="patient-title-row">
+          <span class="patient-badge" id="patientIdBadge">SIN PACIENTE</span>
+          <h1 class="patient-fullname" id="psName">Ningún paciente activo</h1>
+        </div>
+        <div class="patient-meta-row" id="patientMetaRow">
+          <span>Selecciona un paciente registrado o crea un expediente nuevo para guardar mediciones.</span>
+        </div>
+        <div class="patient-notes-row" id="patientNotesRow" style="display:none;"></div>
+      </div>
+    </div>
+
+    <div class="patient-controls">
+      <button class="ctrl-btn primary" id="btnSelectPatient" type="button">
+        Pacientes <span class="pill-count" id="patientCountPill">0</span>
+      </button>
+      <button class="ctrl-btn success" id="btnNewPatient" type="button">+ Nuevo paciente</button>
+      <button class="ctrl-btn" id="btnEditPatient" type="button" disabled>Editar paciente</button>
+      <button class="ctrl-btn warn" id="btnUndo" type="button" disabled>Deshacer</button>
+    </div>
+  </div>
+</section>
+
+<main class="grid">
+
+  <!-- ================= COLUMNA IZQUIERDA: ECG + BITÁCORA ================= -->
+  <div class="col-main">
+    <section class="panel panel-ecg">
+      <div class="panel-head">
+        <div class="panel-title-group">
+          <h2>Señal ECG en Tiempo Real</h2>
+          <span class="lead-tag" id="leadStatus">verificando…</span>
+        </div>
+        <div class="bpm-readout">
+          <span class="bpm-value" id="bpmValue">--</span>
+          <span class="bpm-unit">lpm</span>
+        </div>
+      </div>
+      <canvas id="ecgCanvas"></canvas>
+      <div class="panel-foot-note" id="sensorStateNote">
+        MAX30102: esperando dedo · ECG: canal analógico activo
+      </div>
+    </section>
+
+    <section class="panel panel-history">
+      <div class="panel-head">
+        <div>
+          <h2>Historial Clínico de Mediciones</h2>
+          <p class="panel-sub">Bitácora de tomas guardadas del paciente (alimenta el Reporte PDF y muestra evolución).</p>
+        </div>
+        <div class="history-tools">
+          <span class="history-meta" id="historySummary">0 tomas</span>
+          <button type="button" class="mini-btn del" id="btnClearEmptyRows" style="display:none;">Limpiar filas vacías</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="history-table" id="historyTable">
+          <thead>
+            <tr>
+              <th>Toma</th>
+              <th>Hora</th>
+              <th>FC</th>
+              <th>SpO₂</th>
+              <th>Temp</th>
+              <th>Peso</th>
+              <th>Estatura</th>
+              <th>IMC</th>
+              <th>Grasa</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="historyBody">
+            <tr><td colspan="10" class="empty-row">Selecciona o registra un paciente para guardar tomas clínicas</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <!-- ================= COLUMNA DERECHA: SIGNOS + TOMA MANUAL ================= -->
+  <aside class="col-side">
+
+    <!-- Bloque 1: Sensores en vivo -->
+    <section class="panel">
+      <div class="panel-head">
+        <h2>1. Sensores en Vivo</h2>
+        <span class="section-tag auto">Automático</span>
+      </div>
+      <div class="vitals-grid-2">
+        <div class="vital-card" data-param="hr">
+          <div class="vital-top">
+            <span class="vital-label">Frec. Cardíaca</span>
+            <span class="vital-source" id="srcHR">Sensor</span>
+          </div>
+          <div class="vital-value"><span id="vHR">--</span><small>lpm</small></div>
+        </div>
+
+        <div class="vital-card" data-param="spo2">
+          <div class="vital-top">
+            <span class="vital-label">SpO₂</span>
+            <span class="vital-source manual" id="srcSpO2">Sin dedo</span>
+          </div>
+          <div class="vital-value"><span id="vSpO2">--</span><small>%</small></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bloque 2: Captura manual de Temperatura, Peso y Estatura -->
+    <section class="panel panel-manual-box">
+      <div class="panel-head">
+        <h2>2. Toma Manual y Antropometría</h2>
+        <span class="section-tag manual">Ingreso manual</span>
+      </div>
+
+      <form id="formQuickManual" class="quick-capture-box">
+        <div class="quick-capture-title">Ingresa Temperatura y Peso del paciente:</div>
+        <div class="quick-fields">
+          <label>Temperatura (°C)
+            <input type="number" id="qTemp" step="0.1" min="30" max="44" placeholder="36.6">
+          </label>
+          <label>Peso (kg)
+            <input type="number" id="qWeight" step="0.1" min="2" max="350" placeholder="65.0">
+          </label>
+          <label>Estatura (cm)
+            <input type="number" id="qHeight" step="0.1" min="40" max="250" placeholder="165">
+          </label>
+        </div>
+        <div class="live-bmi-bar" id="liveBmiPreview">IMC calculado: --</div>
+        <button type="submit" class="btn-primary full-width">Guardar toma actual (Sensores + Manuales)</button>
+      </form>
+
+      <div class="vitals-grid-2" style="margin-top: 12px;">
+        <div class="vital-card clickable" data-param="temp" title="Clic para capturar temperatura">
+          <div class="vital-top">
+            <span class="vital-label">Temperatura</span>
+            <span class="vital-source manual" id="srcTemp">Manual</span>
+          </div>
+          <div class="vital-value"><span id="vTemp">--</span><small>°C</small></div>
+        </div>
+
+        <div class="vital-card clickable" data-param="weight" title="Clic para capturar peso">
+          <div class="vital-top">
+            <span class="vital-label">Peso</span>
+            <span class="vital-source manual" id="srcWeight">Manual</span>
+          </div>
+          <div class="vital-value"><span id="vWeight">--</span><small>kg</small></div>
+        </div>
+
+        <div class="vital-card clickable" data-param="height" title="Clic para capturar estatura">
+          <div class="vital-top">
+            <span class="vital-label">Estatura</span>
+            <span class="vital-source manual" id="srcHeight">Manual</span>
+          </div>
+          <div class="vital-value"><span id="vHeight">--</span><small>cm</small></div>
+        </div>
+
+        <div class="vital-card" data-param="bmi">
+          <div class="vital-top">
+            <span class="vital-label">IMC</span>
+            <span class="vital-source calc" id="srcBMI">Calculado</span>
+          </div>
+          <div class="vital-value"><span id="vBMI">--</span><small id="bmiCategory">kg/m²</small></div>
+        </div>
+
+        <div class="vital-card clickable full-span" data-param="bodyfat" title="Clic para capturar composición corporal">
+          <div class="vital-top">
+            <span class="vital-label">Grasa corporal</span>
+            <span class="vital-source manual" id="srcFat">Manual</span>
+          </div>
+          <div class="vital-value"><span id="vFat">--</span><small>%</small></div>
+        </div>
+      </div>
+
+      <button class="btn-manual-entry" id="btnManualEntry" type="button" style="margin-top: 10px;">
+        + Captura completa (incluye grasa, músculo, agua y masa ósea)
+      </button>
+    </section>
+
+  </aside>
+
+</main>
+
+<!-- ================= MODAL: directorio de pacientes ================= -->
+<div class="modal" id="modalPatients">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3>Directorio de pacientes</h3>
+      <button class="modal-close" type="button" data-close>&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="dir-toolbar">
+        <input type="search" id="patientSearch" class="search-input" placeholder="Buscar por nombre, ID o expediente…">
+        <button type="button" class="btn-primary" id="btnNewFromDir" style="flex:0 0 auto;">+ Nuevo</button>
+        <button type="button" class="btn-danger" id="btnCleanUnnamed" style="flex:0 0 auto; display:none;">Borrar "Sin nombre"</button>
+      </div>
+      <ul class="patient-list" id="patientList"></ul>
+    </div>
+  </div>
+</div>
+
+<!-- ================= MODAL: crear / editar paciente ================= -->
+<div class="modal" id="modalPatientForm">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3 id="patientFormTitle">Registrar nuevo paciente</h3>
+      <button class="modal-close" type="button" data-close>&times;</button>
+    </div>
+    <div class="modal-body">
+      <form id="formPatient" class="form-grid">
+        <input type="hidden" name="id" id="pfId">
+        <label class="full-span">Nombre completo *
+          <input type="text" name="nombre" id="pfNombre" placeholder="Ej. Ana Isabel" required>
+        </label>
+        <label>Edad (años)
+          <input type="number" name="edad" id="pfEdad" placeholder="Ej. 22" min="0" max="120">
+        </label>
+        <label>Sexo
+          <select name="sexo" id="pfSexo">
+            <option value="">Seleccionar</option>
+            <option value="F">Femenino</option>
+            <option value="M">Masculino</option>
+            <option value="O">Otro</option>
+          </select>
+        </label>
+        <label>No. de expediente
+          <input type="text" name="expediente" id="pfExpediente" placeholder="Ej. EXP-001">
+        </label>
+        <label>Estatura (cm)
+          <input type="number" name="height" id="pfHeight" step="0.1" min="40" max="250" placeholder="Ej. 165">
+        </label>
+        <label>Peso inicial (kg)
+          <input type="number" name="weight" id="pfWeight" step="0.1" min="2" max="350" placeholder="Ej. 60.5">
+        </label>
+        <label>Temperatura inicial (°C)
+          <input type="number" name="temp" id="pfTemp" step="0.1" min="30" max="44" placeholder="Ej. 36.6">
+        </label>
+        <label class="full-span">Notas clínicas / diagnóstico
+          <textarea name="notas" id="pfNotas" placeholder="Insuficiencia cardíaca, edema, observaciones…" rows="2"></textarea>
+        </label>
+        <div class="form-actions full-span">
+          <button type="submit" class="btn-primary" id="btnSavePatient">Crear expediente</button>
+          <button type="button" class="btn-danger" id="btnDeletePatient" style="display:none;">Eliminar paciente</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- ================= MODAL: captura / edición completa ================= -->
+<div class="modal" id="modalManual">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3 id="manualModalTitle">Captura completa de parámetros</h3>
+      <button class="modal-close" type="button" data-close>&times;</button>
+    </div>
+    <div class="modal-body">
+      <form id="formManual" class="form-grid">
+        <input type="hidden" id="editRowIndex" value="">
+        <label>Temperatura (°C)
+          <input type="number" name="temp" id="mTemp" step="0.1" min="30" max="44" placeholder="Ej. 36.6">
+        </label>
+        <label>Peso (kg)
+          <input type="number" name="weight" id="mWeight" step="0.1" min="2" max="350" placeholder="Ej. 70.0">
+        </label>
+        <label>Estatura (cm)
+          <input type="number" name="height" id="mHeight" step="0.1" min="40" max="250" placeholder="Ej. 170">
+        </label>
+        <label>Grasa corporal (%)
+          <input type="number" name="bodyfat" id="mBodyfat" step="0.1" min="1" max="75" placeholder="Ej. 18.5">
+        </label>
+        <label>Frec. cardíaca (lpm)
+          <input type="number" name="hr" id="mHr" step="1" min="25" max="240" placeholder="Ej. 74">
+        </label>
+        <label>SpO₂ (%)
+          <input type="number" name="spo2" id="mSpo2" step="1" min="50" max="100" placeholder="Ej. 98">
+        </label>
+        <label>Agua corporal (%)
+          <input type="number" name="water" id="mWater" step="0.1" min="10" max="85" placeholder="Opcional">
+        </label>
+        <label>Masa muscular (kg)
+          <input type="number" name="muscle" id="mMuscle" step="0.1" min="1" max="150" placeholder="Opcional">
+        </label>
+        <label class="full-span">Masa ósea (kg)
+          <input type="number" name="bone" id="mBone" step="0.1" min="0.2" max="15" placeholder="Opcional">
+        </label>
+        <div class="form-actions full-span">
+          <button type="submit" class="btn-primary">Guardar en historial</button>
+          <button type="button" class="btn-secondary" id="btnFillCurrentVitals">Cargar signos y datos actuales</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- ================= MODAL: ajustes ================= -->
+<div class="modal" id="modalSettings">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3>Configuración del sistema</h3>
+      <button class="modal-close" type="button" data-close>&times;</button>
+    </div>
+    <div class="modal-body">
+      <h4>Red WiFi del equipo</h4>
+      <form id="formWifi" class="form-grid">
+        <label class="full-span">Nombre de red (SSID)
+          <input type="text" name="ssid" placeholder="Nombre de red (SSID)">
+        </label>
+        <label class="full-span">Contraseña
+          <input type="password" name="password" placeholder="Contraseña">
+        </label>
+        <button type="submit" class="btn-primary full-span">Guardar y reiniciar</button>
+      </form>
+      <p class="hint" id="statusInfo"></p>
+    </div>
+  </div>
+</div>
+
+<div class="toast-banner" id="toastBanner" role="status"></div>
+<div class="alarm-banner" id="alarmBanner" role="alert"></div>
+
+<script src="/js/vendor/jspdf.umd.min.js"></script>
+<script src="/js/ecg-chart.js?v=6"></script>
+<script src="/js/patients.js?v=6"></script>
+<script src="/js/vitals.js?v=6"></script>
+<script src="/js/pdf-report.js?v=6"></script>
+<script src="/js/app.js?v=6"></script>
+</body>
+</html>
